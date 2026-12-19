@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SimC Forge — WoW 12.1.7 本地模拟台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d4a84f' stroke-width='2'%3E%3Cpolygon points='12 2 20 7 20 17 12 22 4 17 4 7'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Top Engine Status Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-sigil" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 20 7 20 17 12 22 4 17 4 7" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">SimC Forge</span>
+          <span class="brand-sub">魔兽世界 12.1.7 本地模拟台</span>
+        </div>
+      </div>
+
+      <div class="engine-bar" id="engineStatusBar">
+        <span class="status-pill" id="engineVersionPill">
+          <span class="dot dot-ok"></span>
+          <span>正在探测 SimC 引擎...</span>
+        </span>
+        <span class="status-pill muted" id="engineHardwarePill">CPU --</span>
+        <span class="status-pill muted" id="queueStatusPill">队列空闲</span>
+        <button class="btn btn-subtle btn-sm" id="btnCheckEngine" type="button">检查 / 更新引擎</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Primary Column -->
+    <div class="col-main">
+      <!-- Mode Navigation Tabs (5 Unified Core Tabs) -->
+      <nav class="mode-tabs" role="tablist" aria-label="模拟模式">
+        <button class="mode-tab active" data-mode="quick" role="tab" aria-selected="true" type="button">
+          <span class="mode-tab-title">快速基线</span>
+          <span class="mode-tab-sub">Quick Sim</span>
+        </button>
+        <button class="mode-tab" data-mode="top_gear" role="tab" aria-selected="false" type="button">
+          <span class="mode-tab-title">智能配装</span>
+          <span class="mode-tab-sub">Top Gear</span>
+        </button>
+        <button class="mode-tab" data-mode="stat_optimize" role="tab" aria-selected="false" type="button">
+          <span class="mode-tab-title">最优属性分配</span>
+          <span class="mode-tab-sub">Stat Optimizer</span>
+        </button>
+        <button class="mode-tab" data-mode="stat_weights" role="tab" aria-selected="false" type="button">
+          <span class="mode-tab-title">属性权重</span>
+          <span class="mode-tab-sub">Stat Weights</span>
+        </button>
+        <button class="mode-tab" data-mode="compare" role="tab" aria-selected="false" type="button">
+          <span class="mode-tab-title">方案对比</span>
+          <span class="mode-tab-sub">Compare</span>
+        </button>
+      </nav>
+
+      <!-- SimC Profile Input Panel -->
+      <section class="panel" id="profilePanel">
+        <div class="panel-head">
+          <div class="panel-title-group">
+            <h2>角色档案输入 (/simc)</h2>
+            <span class="compat-badge hidden" id="compatBadge"></span>
+          </div>
+          <div class="panel-actions">
+            <div class="local-loader">
+              <select id="localProfileSelect" aria-label="本机档案列表">
+                <option value="">扫描 ~/simc/sims/ 中...</option>
+              </select>
+              <button class="btn btn-secondary btn-sm" id="btnLoadLocal" type="button">载入本机档案</button>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btnToggleEditor" type="button">收起代码</button>
+            <button class="btn btn-ghost btn-sm" id="btnClearProfile" type="button">清空</button>
+          </div>
+        </div>
+
+        <div id="editorWrap">
+          <textarea
+            id="simcInput"
+            class="simc-textarea"
+            spellcheck="false"
+            placeholder="请将游戏内 /simc 插件导出的完整角色文本粘贴到此处，或从右上角一键载入 ~/simc/sims/ 下的本机档案..."
+          ></textarea>
+        </div>
+
+        <!-- Compatibility Notice & Optional Cleaner -->
+        <div class="compat-bar hidden" id="compatBar">
+          <div class="compat-notes" id="compatNotes"></div>
+          <label class="compat-toggle" title="默认保持原始档案不变；仅当 SimC 引擎报错不识别实验性新字段时再勾选">
+            <input type="checkbox" id="chkStripExperimental" />
+            <span>启用实验性字段兼容清洗（移除 omnium_talents）</span>
+          </label>
+        </div>
+
+        <!-- Real-time Character Preview -->
+        <div class="char-preview empty" id="charPreview">
+          <div class="empty-hint">粘贴 /simc 文本后将自动解析角色信息、天赋方案、万奥宝典、已装备栏位与背包候选装备。</div>
+        </div>
+      </section>
+
+      <!-- Omnium Tome (万奥宝典) Visual Selector Panel -->
+      <section class="panel" id="omniumPanel">
+        <div class="panel-head omnium-head">
+          <div class="panel-title-group">
+            <h2>万奥宝典 (Omnium Tome)</h2>
+            <span class="count-pill" id="omniumCountPill">0 / 7 节点</span>
+            <span class="compat-badge warn hidden" id="omniumModifiedBadge">已自定义覆盖</span>
+          </div>
+          <div class="panel-actions">
+            <button class="btn btn-secondary btn-sm" id="btnOmniumCompareStats" type="button" title="生成 4 种绿字属性符文对比并跳转方案预览">对比 4 属性符文</button>
+            <button class="btn btn-subtle btn-sm" id="btnOmniumCompareCores" type="button" title="生成核心×强化 6 组合对比并跳转方案预览">对比核心×强化</button>
+            <button class="btn btn-ghost btn-sm" id="btnOmniumReset" type="button">重置回档案默认</button>
+            <button class="btn btn-secondary btn-sm" id="btnToggleOmnium" type="button">展开配置面板</button>
+          </div>
+        </div>
+
+        <div class="omnium-summary-strip" id="omniumSummaryStrip">
+          <span class="empty-hint">载入角色档案后自动解析当前 <code>omnium_talents</code> 节点并显示效果。</span>
+        </div>
+
+        <div class="omnium-editor hidden" id="omniumEditorWrap">
+          <div class="omnium-tree" id="omniumTreeGrid"></div>
+          <div class="omnium-string-bar">
+            <label for="omniumStringInput">同步字符串 <code>omnium_talents=</code></label>
+            <div class="omnium-string-row">
+              <input
+                type="text"
+                id="omniumStringInput"
+                class="mono"
+                spellcheck="false"
+                placeholder="例如：136822:1/136816:1/136817:1/136820:1/141294:1/141201:1/141198:1"
+              />
+              <button class="btn btn-ghost btn-sm" id="btnOmniumClear" type="button">清空节点</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mode-Specific Panel -->
+      <section class="panel" id="modePanel">
+        <!-- Quick Sim Panel -->
+        <div class="mode-pane" data-pane="quick">
+          <div class="panel-head">
+            <h2>快速基线与符文/合剂/食物联合对比</h2>
+          </div>
+          <p class="pane-desc">
+            默认直接按当前角色配置跑基线模拟；也可在下方展开<strong>全维度联合对比</strong>，一次勾选多个<strong>万奥四属性符文 × 合剂 × 食物 × 战斗药水 × 宝石 × 附魔</strong>，一键批量跑完所有组合并输出冠军推荐卡片、满 Buff 四次属性与完整排行。
+          </p>
+          <div class="inline-row" id="quickLoadoutRow" style="display:none;">
+            <label for="quickLoadoutSelect">临时切换已保存天赋（可选）：</label>
+            <select id="quickLoadoutSelect">
+              <option value="">使用档案当前激活天赋</option>
+            </select>
+          </div>
+          <!-- Reusable Joint Comparison Dimensions Widget -->
+          <div id="jointDimsHost_quick"></div>
+        </div>
+
+        <!-- Top Gear Panel -->
+        <div class="mode-pane hidden" data-pane="top_gear">
+          <div class="panel-head">
+            <div class="panel-title-group">
+              <h2>智能配装一站式联合模拟 (配装 × 附魔 × 宝石 × 万奥 × 合剂 × 食物 × 药水)</h2>
+              <span class="count-pill" id="bagCountPill">0 件候选</span>
+            </div>
+            <div class="panel-actions">
+              <input type="text" id="bagSearchInput" class="input-sm" placeholder="筛选装备名称 / 装等..." />
+              <button class="btn btn-ghost btn-sm" id="btnSelectTopTrinkets" type="button">勾选高装等饰品</button>
+              <button class="btn btn-ghost btn-sm" id="btnClearBagSelection" type="button">清空全部勾选</button>
+            </div>
+          </div>
+
+          <div class="topgear-toolbar">
+            <label class="check-inline">
+              <input type="checkbox" id="chkEmptyOffhand" />
+              <span>加入「空副手」选项（配对双手武器/法杖）</span>
+            </label>
+            <div class="combo-budget" id="comboBudgetBar">
+              <span>已选 <strong id="selectedItemCount">0</strong> 项</span>
+              <span class="sep">|</span>
+              <span id="comboFormulaWrap">组合：<strong id="comboFormulaText">1 组</strong></span>
+              <span class="sep">|</span>
+              <span>上限 <strong id="comboCountVal">1</strong> / 2000</span>
+              <span class="sep">|</span>
+              <span>预估：<strong id="comboEstTime">--</strong></span>
+              <span class="smart-stage-badge hidden" id="comboSmartBadge">⚡ 自动智能分层筛选 (初筛 → Top 24 精跑)</span>
+            </div>
+          </div>
+
+          <!-- Reusable Joint Comparison Dimensions Widget (with Core×Capstone option) -->
+          <div id="jointDimsHost_top_gear"></div>
+
+          <div id="bagSlotsContainer" class="bag-slots">
+            <div class="empty-hint">载入包含 <code>### Gear from Bags</code> 的 /simc 档案后，候选装备将按饰品、戒指、武器、护甲自动分组显示；也可与上方万奥宝典 / 合剂 / 食物自由组合一次跑完。</div>
+          </div>
+        </div>
+
+        <!-- Stat Weights Panel -->
+        <div class="mode-pane hidden" data-pane="stat_weights">
+          <div class="panel-head">
+            <h2>属性权重配置 (Scale Factors)</h2>
+          </div>
+          <p class="pane-desc">
+            自动开启 <code>calculate_scale_factors=1</code>，逐项测算各副属性与主属性对 DPS 的边际收益，并生成可直接导入魔兽插件的 Pawn 字符串。
+          </p>
+          <div class="stat-picker">
+            <span class="stat-picker-label">测算属性（留空则由 SimC 按专精自动选择）：</span>
+            <div class="chip-group" id="statScaleChips">
+              <label class="chip-check"><input type="checkbox" value="intellect" /><span>智力</span></label>
+              <label class="chip-check"><input type="checkbox" value="agility" /><span>敏捷</span></label>
+              <label class="chip-check"><input type="checkbox" value="strength" /><span>力量</span></label>
+              <label class="chip-check"><input type="checkbox" value="crit" /><span>暴击</span></label>
+              <label class="chip-check"><input type="checkbox" value="haste" /><span>急速</span></label>
+              <label class="chip-check"><input type="checkbox" value="mastery" /><span>精通</span></label>
+              <label class="chip-check"><input type="checkbox" value="versatility" /><span>全能</span></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Secondary Stat Optimizer Panel -->
+        <div class="mode-pane hidden" data-pane="stat_optimize">
+          <div class="panel-head">
+            <div class="panel-title-group">
+              <h2>当前装等最优属性分配 (含符文 × 合剂 × 食物联合寻优)</h2>
+              <span class="count-pill" id="statOptTotalBadge">待读取绿字</span>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-secondary btn-sm" id="btnInspectStats" type="button">读取当前真实绿字</button>
+            </div>
+          </div>
+          <p class="pane-desc">
+            严格保持总装备副属性绿字守恒（<code>S_remaining = S_gear_total - Σ固定值</code>，完整保留基础属性、职业被动、消耗品与真实边际递减 DR）。支持单属性<strong>自由分配 / 固定指定数值（如全能=107）/ 不低于下限</strong>，并可在下方直接勾选多个<strong>万奥符文 × 合剂 × 食物 × 战斗药水 × 宝石 × 附魔</strong>一次联合寻找终极最优解。
+          </p>
+
+          <!-- Live Baseline Secondary Stats Readout -->
+          <div class="stat-inspect-box" id="statInspectBox">
+            <div class="empty-hint">载入角色档案后将自动通过本机 12.1.7 SimC 读取精准装备绿字与面板百分比。</div>
+          </div>
+
+          <!-- Per-Stat 3-Mode Constraint Cards -->
+          <div class="stat-constraints-section">
+            <div class="cm-section-head" style="margin-bottom:8px;">
+              <div class="cm-section-title">
+                <strong>单属性约束配置（自由分配 / 固定精确值 / 不低于下限）</strong>
+              </div>
+              <div class="cm-section-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnStatConstraintsReset">全部重置为自由分配</button>
+              </div>
+            </div>
+            <div class="stat-constraints-grid" id="statConstraintsGrid"></div>
+            <div class="stat-budget-bar" id="statConstraintBudgetBar">
+              <span>装备总绿字 <strong class="mono" id="sbTotalGear">--</strong></span>
+              <span class="sep">|</span>
+              <span>已固定之和 <strong class="mono" id="sbFixedSum">0</strong></span>
+              <span class="sep">|</span>
+              <span>剩余可分配 <strong class="mono" id="sbRemaining">--</strong></span>
+              <span class="sep">|</span>
+              <span id="sbModeHint" class="muted-text">等待读取绿字...</span>
+            </div>
+            <div class="stat-constraint-error hidden" id="statConstraintError"></div>
+          </div>
+
+          <!-- Reusable Joint Comparison Dimensions Widget for Multi-Combo Stat Optimization -->
+          <div id="jointDimsHost_stat_optimize"></div>
+
+          <!-- Optimizer Budget Control -->
+          <div class="opt-config-grid" style="grid-template-columns:1fr;">
+            <div class="field">
+              <label>寻优预算档位</label>
+              <div class="seg-control" id="statOptBudgetControl">
+                <button type="button" class="seg-btn" data-budget="fast">
+                  <strong>快速</strong>
+                  <span>~10–18s</span>
+                </button>
+                <button type="button" class="seg-btn active" data-budget="standard">
+                  <strong>标准 (推荐)</strong>
+                  <span>~20–45s</span>
+                </button>
+                <button type="button" class="seg-btn" data-budget="fine">
+                  <strong>精细</strong>
+                  <span>~50–85s</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Reforge Plot Settings -->
+          <div class="reforge-config-bar">
+            <label class="check-inline">
+              <input type="checkbox" id="chkEnableReforge" checked />
+              <span>生成双属性互换曲线 (Reforge Plot)</span>
+            </label>
+            <div class="reforge-pair-row">
+              <select id="selReforgeA" aria-label="属性 A">
+                <option value="crit" selected>暴击 (Crit)</option>
+                <option value="haste">急速 (Haste)</option>
+                <option value="mastery">精通 (Mastery)</option>
+                <option value="versatility">全能 (Vers)</option>
+              </select>
+              <span class="muted-text">↔</span>
+              <select id="selReforgeB" aria-label="属性 B">
+                <option value="crit">暴击 (Crit)</option>
+                <option value="haste" selected>急速 (Haste)</option>
+                <option value="mastery">精通 (Mastery)</option>
+                <option value="versatility">全能 (Vers)</option>
+              </select>
+              <div class="reforge-quick-pills">
+                <button type="button" class="preset-pill" data-rf="crit,haste">暴↔急</button>
+                <button type="button" class="preset-pill" data-rf="haste,mastery">急↔精</button>
+                <button type="button" class="preset-pill" data-rf="crit,mastery">暴↔精</button>
+                <button type="button" class="preset-pill" data-rf="mastery,versatility">精↔全</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Min/Max Percentage Constraints -->
+          <details class="constraints-details">
+            <summary>高级：自定义单属性占比上下限（可选，默认 0% ~ 100%）</summary>
+            <div class="constraints-grid">
+              <div class="constraint-item">
+                <span class="c-label" style="color:#f59e0b">暴击占比 %</span>
+                <input type="number" id="minPctCrit" min="0" max="100" value="0" />
+                <span>~</span>
+                <input type="number" id="maxPctCrit" min="0" max="100" value="100" />
+              </div>
+              <div class="constraint-item">
+                <span class="c-label" style="color:#38bdf8">急速占比 %</span>
+                <input type="number" id="minPctHaste" min="0" max="100" value="0" />
+                <span>~</span>
+                <input type="number" id="maxPctHaste" min="0" max="100" value="100" />
+              </div>
+              <div class="constraint-item">
+                <span class="c-label" style="color:#a855f7">精通占比 %</span>
+                <input type="number" id="minPctMastery" min="0" max="100" value="0" />
+                <span>~</span>
+                <input type="number" id="maxPctMastery" min="0" max="100" value="100" />
+              </div>
+              <div class="constraint-item">
+                <span class="c-label" style="color:#34d399">全能占比 %</span>
+                <input type="number" id="minPctVers" min="0" max="100" value="0" />
+                <span>~</span>
+                <input type="number" id="maxPctVers" min="0" max="100" value="100" />
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- Compare Panel -->
+        <div class="mode-pane hidden" data-pane="compare">
+          <div class="panel-head">
+            <h2>自定义方案对比 (Profileset)</h2>
+            <div class="panel-actions">
+              <select id="compareLoadoutImport" class="hidden" aria-label="导入已保存天赋"></select>
+              <button class="btn btn-secondary btn-sm hidden" id="btnImportAllLoadouts" type="button">一键对比全部天赋</button>
+              <button class="btn btn-secondary btn-sm" id="btnAddCompareSet" type="button">+ 添加对比方案</button>
+              <button class="btn btn-primary btn-sm" id="btnCompareRunNow" type="button">▶ 立即运行对比</button>
+            </div>
+          </div>
+          <p class="pane-desc">
+            自由添加多个对比方案，或一键生成 12.1.7 合剂、爆发药水与万奥宝典横向对比方案，所有方案与当前基线同场对比。
+          </p>
+          <div class="compare-quick-bar">
+            <span class="compare-quick-label">12.1.7 快捷横向对比：</span>
+            <button class="btn btn-subtle btn-sm" id="btnCmpAllFlasks" type="button">对比全部合剂 (4款)</button>
+            <button class="btn btn-subtle btn-sm" id="btnCmpAllPotions" type="button">对比全部爆发药水 (6款)</button>
+            <button class="btn btn-subtle btn-sm" id="btnCmpOmniumStats" type="button">对比万奥 4 属性符文</button>
+            <button class="btn btn-subtle btn-sm" id="btnCmpOmniumCores" type="button">对比万奥核心×强化 (6款)</button>
+            <button class="btn btn-subtle btn-sm" id="btnCmpSnapshotOmnium" type="button">+ 加入当前万奥配置</button>
+          </div>
+          <!-- Highlighted Ready-to-Run Preview Banner -->
+          <div class="compare-ready-banner hidden" id="compareReadyBanner">
+            <div class="compare-ready-info">
+              <strong id="compareReadyTitle">已生成对比方案</strong>
+              <div class="compare-ready-pills" id="compareReadyPills"></div>
+            </div>
+            <button class="btn btn-primary" id="btnCompareBannerRun" type="button">▶ 立即运行对比</button>
+          </div>
+          <div id="compareSetsList" class="compare-list"></div>
+        </div>
+      </section>
+
+      <!-- Live Run & Results Stage -->
+      <section class="panel hidden" id="resultPanel">
+        <div class="panel-head">
+          <div class="panel-title-group">
+            <h2 id="resultPanelTitle">模拟结果</h2>
+            <span class="status-tag" id="resultStatusTag">--</span>
+          </div>
+          <div class="panel-actions" id="resultActions"></div>
+        </div>
+
+        <!-- Live Progress Box -->
+        <div class="progress-box hidden" id="progressBox">
+          <div class="progress-meta">
+            <span id="progressStageText">准备启动引擎...</span>
+            <span class="mono" id="progressPctText">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill" style="width: 0%;"></div>
+          </div>
+          <div class="progress-controls">
+            <button class="btn btn-ghost btn-sm" id="btnToggleLog" type="button">展开实时日志</button>
+            <button class="btn btn-danger btn-sm" id="btnCancelRun" type="button">取消当前任务</button>
+          </div>
+          <pre class="log-console hidden" id="liveLogConsole"></pre>
+        </div>
+
+        <!-- Error Box -->
+        <div class="error-box hidden" id="errorBox"></div>
+
+        <!-- Completed Results Body -->
+        <div id="resultBody"></div>
+      </section>
+    </div>
+
+    <!-- Right Sticky Sidebar -->
+    <aside class="col-side">
+      <!-- Simulation Options Panel -->
+      <section class="panel sticky-panel">
+        <div class="panel-head">
+          <h2>战斗与 12.1.7 消耗品参数</h2>
+        </div>
+
+        <div class="form-stack">
+          <div class="field">
+            <label for="optFightStyle">战斗风格 (Fight Style)</label>
+            <select id="optFightStyle">
+              <option value="Patchwerk" selected>木桩单体 (Patchwerk)</option>
+              <option value="DungeonSlice">大秘境切片 (DungeonSlice)</option>
+              <option value="HecticAddCleave">多目标移动 (HecticAddCleave)</option>
+              <option value="TargetDummy">纯木桩无团队增益 (TargetDummy)</option>
+              <option value="CleaveAdd">双/多目标顺劈 (CleaveAdd)</option>
+            </select>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="optTargets">目标数量</label>
+              <div class="stepper">
+                <button type="button" class="step-btn" data-step="-1">−</button>
+                <input type="number" id="optTargets" min="1" max="10" value="1" />
+                <button type="button" class="step-btn" data-step="1">+</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="optMaxTime">战斗时长 (秒)</label>
+              <input type="number" id="optMaxTime" min="20" max="1200" step="10" value="300" />
+            </div>
+          </div>
+
+          <div class="pill-presets" aria-label="快捷时长">
+            <button type="button" class="preset-pill" data-time="40">40s 爆发</button>
+            <button type="button" class="preset-pill" data-time="180">3 分钟</button>
+            <button type="button" class="preset-pill active" data-time="300">5 分钟</button>
+            <button type="button" class="preset-pill" data-time="420">7 分钟</button>
+          </div>
+
+          <div class="field">
+            <label>模拟精度</label>
+            <div class="seg-control" id="accuracyControl">
+              <button type="button" class="seg-btn active" data-acc="fast">
+                <strong>快速</strong>
+                <span>0.5% / 1k</span>
+              </button>
+              <button type="button" class="seg-btn" data-acc="standard">
+                <strong>标准</strong>
+                <span>0.2% / 10k</span>
+              </button>
+              <button type="button" class="seg-btn" data-acc="high">
+                <strong>高精度</strong>
+                <span>0.1% / 50k</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
+              <label for="optThreads">并发线程数</label>
+              <span class="mono accent-val" id="threadsVal">14 线程</span>
+            </div>
+            <input type="range" id="optThreads" min="1" max="18" value="14" />
+          </div>
+
+          <div class="toggles-box">
+            <label class="toggle-row">
+              <span>满团队 Buff (Optimal Raid)</span>
+              <input type="checkbox" id="optOptimalRaid" checked />
+            </label>
+            <label class="toggle-row">
+              <span>嗜血 / 英勇 (Bloodlust)</span>
+              <input type="checkbox" id="optBloodlust" checked />
+            </label>
+            <label class="toggle-row">
+              <span>启用 12.1.7 消耗品</span>
+              <input type="checkbox" id="optConsumables" checked />
+            </label>
+          </div>
+
+          <!-- 12.1.7 Consumables Selectors -->
+          <div class="consumables-box" id="consumablesBox">
+            <div class="field">
+              <label for="optFlask">合剂 (Flask · 12.1.7)</label>
+              <select id="optFlask"></select>
+              <span class="field-hint" id="hintFlask"></span>
+            </div>
+            <div class="field">
+              <label for="optPotion">爆发药水 (Potion · 12.1.7)</label>
+              <select id="optPotion"></select>
+              <span class="field-hint" id="hintPotion"></span>
+            </div>
+            <details class="consumables-more">
+              <summary>食物 / 强化符文 / 武器油 (12.1.7)</summary>
+              <div class="consumables-more-body">
+                <div class="field">
+                  <label for="optFood">食物 (Food)</label>
+                  <select id="optFood"></select>
+                </div>
+                <div class="field">
+                  <label for="optAugmentation">强化符文 (Augment Rune)</label>
+                  <select id="optAugmentation"></select>
+                </div>
+                <div class="field">
+                  <label for="optTempEnchant">武器油 / 磨刀石 (Weapon Oil)</label>
+                  <select id="optTempEnchant"></select>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <button class="btn btn-primary btn-run" id="btnRunSim" type="button">
+            开始模拟
+          </button>
+        </div>
+      </section>
+
+      <!-- History & Queue Panel -->
+      <section class="panel history-panel">
+        <div class="panel-head">
+          <h2>历史报告与队列</h2>
+          <button class="btn btn-ghost btn-sm" id="btnRefreshHistory" type="button">刷新</button>
+        </div>
+        <div id="historyList" class="history-list">
+          <div class="empty-hint">暂无模拟记录。</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Engine Update Modal -->
+  <div class="modal-backdrop hidden" id="engineModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="engineModalTitle">
+      <div class="modal-head">
+        <h3 id="engineModalTitle">SimulationCraft 12.1.7 引擎管理</h3>
+        <button class="btn btn-ghost btn-sm" id="btnCloseEngineModal" type="button">关闭</button>
+      </div>
+      <div class="modal-body" id="engineModalBody">
+        <p class="muted-text">正在获取引擎与上游 Nightly 状态...</p>
+      </div>
+      <div class="modal-foot" id="engineModalFoot"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime data, simulation outputs, and logs
+data/
+logs/
+*.log
+
+# Local SimC binary packages & user character profiles
+simc/
+sims/*.simc
+sims/*.txt
+
+# Environment & secrets
+.env
+.env.*
+
+# macOS / Windows metadata
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
